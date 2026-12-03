@@ -62,7 +62,7 @@ def extract():
             "yt-dlp",
             "--no-warnings",
             "-f",
-            "best[ext=mp4]/best",
+            "best[ext=mp4][height<=720]/best[ext=mp4]/best",
             "-g",
         ]
         if tmp_cookie_path:
@@ -94,8 +94,8 @@ def audio_proxy():
         return jsonify({"error": "Missing url"}), 400
 
     tmp_cookie_path = None
-    tmp_dir = tempfile.mkdtemp(prefix="tt_audio_")
-    out_template = os.path.join(tmp_dir, "audio.%(ext)s")
+    tmp_dir = tempfile.mkdtemp(prefix="tt_media_")
+    out_template = os.path.join(tmp_dir, "media.%(ext)s")
 
     try:
         tmp_cookie_path = write_temp_cookie(raw_cookies)
@@ -104,7 +104,7 @@ def audio_proxy():
             "--no-warnings",
             "--no-playlist",
             "-f",
-            "bestaudio[ext=m4a]/bestaudio/worst[ext=mp4]/best",
+            "best[ext=mp4][height<=720]/best[ext=mp4]/best",
             "-o",
             out_template,
         ]
@@ -112,9 +112,9 @@ def audio_proxy():
             cmd.extend(["--cookies", tmp_cookie_path])
         cmd.append(url)
 
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
         if proc.returncode != 0:
-            return jsonify({"error": proc.stderr.strip() or "Audio download failed"}), 422
+            return jsonify({"error": proc.stderr.strip() or "Media download failed"}), 422
 
         files = [
             os.path.join(tmp_dir, f)
@@ -122,16 +122,16 @@ def audio_proxy():
             if os.path.isfile(os.path.join(tmp_dir, f))
         ]
         if not files:
-            return jsonify({"error": "Downloaded audio file not found"}), 422
+            return jsonify({"error": "Downloaded media file not found"}), 422
 
         downloaded_path = files[0]
         ext = os.path.splitext(downloaded_path)[1].lower()
-        mimetype = "audio/mp4" if ext in (".m4a", ".mp4") else "application/octet-stream"
+        mimetype = "video/mp4" if ext == ".mp4" else "application/octet-stream"
 
         resp = make_response(send_file(downloaded_path, mimetype=mimetype, as_attachment=False))
         return add_cors_headers(resp)
     except subprocess.TimeoutExpired:
-        return jsonify({"error": "Audio download timed out"}), 504
+        return jsonify({"error": "Media download timed out"}), 504
     finally:
         cleanup_file(tmp_cookie_path)
         for root, _, filenames in os.walk(tmp_dir, topdown=False):
